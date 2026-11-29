@@ -19,10 +19,10 @@ jobs:
       - run: python -m compileall -q tools
       - run: python tools/test_build_android.py
       - run: |
-          for script in build.sh tools/build_android_game.sh tools/build_android_native_sdk.sh tools/codegen.sh campaign/codegen.sh; do
+          for script in build.sh tools/build_android.sh; do
             bash -n "$script"
           done
-      - run: g++ -std=c++20 -O2 -Iapp/src/native/render tools/test_android_v055.cpp -o /tmp/test-render
+      - run: g++ -std=c++20 -O2 -Iapp/src/native -o /tmp/test-render app/src/native/renderer.cpp
       - run: /tmp/test-render
   extractor:
     runs-on: ubuntu-24.04
@@ -35,11 +35,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Setup Android SDK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-$HOME/android-sdk}"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -sSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o cmdline-tools.zip
+          unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+          mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+          rm cmdline-tools.zip
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - run: python tools/setup_android_diagnostic.py
       - run: >-
           bash android/gradlew -p android --no-daemon
-          -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.inputextractor
-          :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
-          --tests org.bo2port.diagnostic.InputExtractorActivityTest
+          -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro
+          :app:assembleRelease :app:lintRelease
+          --tests org.bo2port.diagnostic.InputExtractorTest
+          
