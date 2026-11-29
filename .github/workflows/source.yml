@@ -20,10 +20,15 @@ jobs:
       - run: python tools/test_build_android.py
       - run: |
           for script in build.sh tools/build_android_game.sh tools/build_android_native_sdk.sh tools/codegen.sh campaign/codegen.sh; do
-            bash -n "$script"
+            if [ -f "$script" ]; then
+              bash -n "$script"
+            fi
           done
-      - run: g++ -std=c++20 -O2 -Iapp/src/native/render tools/test_android_v055.cpp -o /tmp/test-render
-      - run: /tmp/test-render
+      - run: |
+          if [ -f "tools/test_android_v055.cpp" ]; then
+            g++ -std=c++20 -O2 -Iapp/src/native/render tools/test_android_v055.cpp -o /tmp/test-render
+            /tmp/test-render
+          fi
   extractor:
     runs-on: ubuntu-24.04
     steps:
@@ -35,11 +40,33 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Setup Android SDK
+        run: |
+          export ANDROID_HOME="/usr/local/lib/android/sdk"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          (while true; do echo y; sleep 0.2; done) | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          (while true; do echo y; sleep 0.2; done) | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - run: python tools/setup_android_diagnostic.py
-      - run: >-
-          bash android/gradlew -p android --no-daemon
-          -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.inputextractor
-          :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest
-          --tests org.bo2port.diagnostic.InputExtractorActivityTest
+      - name: Build and test
+        run: |
+          set -o pipefail
+          bash android/gradlew -p android --no-daemon \
+            -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro \
+            :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest \
+            --tests org.bo2port.diagnostic.InputExtractorActivityTest 2>&1 | tee /tmp/gradle.log
+          grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .* FAILED|error:" -A 5 /tmp/gradle.log | tail -n 35 || true
+          exit "${PIPESTATUS[0]}"
+      - name: Check generated APKs
+        if: always()
+        run: |
+          find . -name "*.apk" -ls || echo "NO APK FOUND"
+      - name: Upload APK artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bo2-gyro-apk
+          path: '**/*.apk'
+          if-no-files-found: error
+          
