@@ -40,6 +40,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Setup Android SDK
         run: |
           export ANDROID_HOME="/usr/local/lib/android/sdk"
@@ -52,12 +53,31 @@ jobs:
       - name: Build and test
         run: |
           set -o pipefail
-          bash android/gradlew -p android --no-daemon \
-            -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro \
-            :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest \
-            --tests org.bo2port.diagnostic.InputExtractorActivityTest 2>&1 | tee /tmp/gradle.log
+          attempt=1
+          max_attempts=3
+          status=1
+          while [ "$attempt" -le "$max_attempts" ]; do
+            : > /tmp/gradle.log
+            set +e
+            bash android/gradlew -p android --no-daemon \
+              -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro \
+              :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest \
+              --tests org.bo2port.diagnostic.InputExtractorActivityTest 2>&1 | tee /tmp/gradle.log
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              break
+            fi
+            if grep -qE "429|Too Many Requests" /tmp/gradle.log && [ "$attempt" -lt "$max_attempts" ]; then
+              echo "Hit rate limit (429), retrying in 20s (attempt $attempt/$max_attempts)..."
+              sleep 20
+              attempt=$((attempt + 1))
+            else
+              break
+            fi
+          done
           grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .* FAILED|error:" -A 5 /tmp/gradle.log | tail -n 35 || true
-          exit "${PIPESTATUS[0]}"
+          exit "$status"
       - name: Check generated APKs
         if: always()
         run: |
@@ -69,3 +89,4 @@ jobs:
           name: bo2-gyro-apk
           path: '**/*.apk'
           if-no-files-found: error
+          
