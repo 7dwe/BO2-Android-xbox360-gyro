@@ -1,4 +1,4 @@
-name: Source checks
+Name: Source checks
 on:
   push:
   pull_request:
@@ -63,11 +63,15 @@ jobs:
             :app:assembleRelease :app:lintRelease 2>&1 | tee /tmp/gradle.log | grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .*:app:.* FAILED|error:" -A 6 || true
           test -s /tmp/gradle.log && grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .*:app:.* FAILED|error:" -A 6 /tmp/gradle.log | tail -n 35
           exit "${PIPESTATUS[0]}"
+      - name: Check generated APKs
+        if: always()
+        run: |
+          find android -path "*/build/outputs/apk/*.apk" -ls || true
       - name: Upload APK artifact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: bo2-gyro-apk
-          path: android/app/build/outputs/apk/**/*.apk
-          if-no-files-found: ignore
+          path: android/**/build/outputs/apk/**/*.apk
+          if-no-files-found: error
           
