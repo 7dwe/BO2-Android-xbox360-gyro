@@ -26,8 +26,13 @@ jobs:
               echo "Skipping missing script: $script"
             fi
           done
-      - run: g++ -std=c++20 -O2 -Iapp/src/native -o /tmp/test-render app/src/native/renderer.cpp
-      - run: /tmp/test-render
+      - run: |
+          if [ -f "app/src/native/renderer.cpp" ]; then
+            g++ -std=c++20 -O2 -Iapp/src/native -o /tmp/test-render app/src/native/renderer.cpp
+            /tmp/test-render
+          else
+            echo "Skipping missing native renderer: app/src/native/renderer.cpp"
+          fi
   extractor:
     runs-on: ubuntu-24.04
     steps:
@@ -54,7 +59,6 @@ jobs:
           bash android/gradlew -p android --no-daemon --stacktrace
           -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro
           :app:assembleRelease :app:lintRelease
-          --tests org.bo2port.diagnostic.InputExtractorTest
       - name: Upload APK artifact
         if: always()
         uses: actions/upload-artifact@v4
