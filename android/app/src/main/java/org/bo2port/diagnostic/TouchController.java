@@ -135,6 +135,44 @@ final class TouchController {
         return profiles.get(profile);
     }
 
+    void clear() {
+        pointers.clear();
+        lookPointer = -1;
+        lookX = 0;
+        lookY = 0;
+        pendingX = 0;
+        pendingY = 0;
+        gyroAccumX = 0;
+        gyroAccumY = 0;
+        gyroActive = false;
+        sprint = false;
+    }
+
+    boolean pressed(Control c) {
+        if (c == null) return false;
+        for (Map.Entry<Integer, Pointer> entry : pointers.entrySet()) {
+            Pointer p = entry.getValue();
+            if (p != null && p.control == c) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    float[] thumb(Control c) {
+        if (c == null) return new float[] { 0f, 0f };
+        for (Map.Entry<Integer, Pointer> entry : pointers.entrySet()) {
+            Pointer p = entry.getValue();
+            if (p != null && p.control == c) {
+                float maxR = Math.max(1f, c.radius);
+                float nx = clamp((p.x - c.x) / maxR, -1f, 1f);
+                float ny = clamp((p.y - c.y) / maxR, -1f, 1f);
+                return new float[] { nx, ny };
+            }
+        }
+        return new float[] { 0f, 0f };
+    }
+
     void selectProfile(String id) {
         if (!profiles.containsKey(id)) return;
         clear();
