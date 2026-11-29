@@ -55,10 +55,14 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" --licenses
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" "platform-tools"
       - run: python tools/setup_android_diagnostic.py
-      - run: >-
-          bash android/gradlew -p android --no-daemon --stacktrace
-          -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro
-          :app:assembleRelease :app:lintRelease
+      - name: Build release APK
+        run: |
+          set -o pipefail
+          bash android/gradlew -p android --no-daemon --stacktrace \
+            -Pbo2InputExtractor=true -Pbo2ApplicationId=org.bo2port.gyro \
+            :app:assembleRelease :app:lintRelease 2>&1 | tee /tmp/gradle.log | grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .*:app:.* FAILED|error:" -A 6 || true
+          test -s /tmp/gradle.log && grep -E "FAILURE:|Caused by:|Execution failed for task|> Task .*:app:.* FAILED|error:" -A 6 /tmp/gradle.log | tail -n 35
+          exit "${PIPESTATUS[0]}"
       - name: Upload APK artifact
         if: always()
         uses: actions/upload-artifact@v4
