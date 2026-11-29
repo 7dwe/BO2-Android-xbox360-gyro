@@ -210,4 +210,15 @@ final class TouchController {
     }
 
     Control hit(float x, float y) {
-        for (int kind = 0; kind < 2; ++kind)
+        if (controls == null) return null;
+        for (int kind = 0; kind < 2; ++kind) {
+            for (int i = controls.size() - 1; i >= 0; --i) {
+                Control c = controls.get(i);
+                if (!visible(c)) continue;
+                if ((kind == 0 && c.secondary) || (kind == 1 && !c.secondary)) continue;
+                if (c.hit(x, y)) return c;
+            }
+        }
+        return null;
+    }
+}
